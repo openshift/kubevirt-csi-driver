@@ -973,12 +973,12 @@ type ControllerClientMock struct {
 	ExpansionVerified            bool
 	// ProvisioningErr, when non-nil, is returned by WaitForDataVolumeProvisionable
 	// to simulate a management-cluster provisioning failure (e.g. quota exceeded).
-	ProvisioningErr              error
-	virtualMachineStatus         kubevirtv1.VirtualMachineInstanceStatus
-	vmVolumes                    []kubevirtv1.Volume
-	snapshots                    map[string]*snapshotv1.VolumeSnapshot
-	datavolumes                  map[string]*cdiv1.DataVolume
-	expectedVMName               string
+	ProvisioningErr      error
+	virtualMachineStatus kubevirtv1.VirtualMachineInstanceStatus
+	vmVolumes            []kubevirtv1.Volume
+	snapshots            map[string]*snapshotv1.VolumeSnapshot
+	datavolumes          map[string]*cdiv1.DataVolume
+	expectedVMName       string
 }
 
 func (c *ControllerClientMock) Ping(ctx context.Context) error {
@@ -1112,7 +1112,16 @@ func (c *ControllerClientMock) GetDataVolume(_ context.Context, namespace string
 	return dv, nil
 }
 func (c *ControllerClientMock) GetPersistentVolumeClaim(_ context.Context, namespace string, claimName string) (*corev1.PersistentVolumeClaim, error) {
-	return nil, errors.New("Not implemented")
+	if c.ExpansionOccured {
+		c.ExpansionVerified = true
+	}
+	return &corev1.PersistentVolumeClaim{
+		Status: corev1.PersistentVolumeClaimStatus{
+			Capacity: corev1.ResourceList{
+				corev1.ResourceStorage: resource.MustParse("1Gi"),
+			},
+		},
+	}, nil
 }
 func (c *ControllerClientMock) ExpandPersistentVolumeClaim(_ context.Context, namespace string, claimName string, size int64) error {
 	c.ExpansionOccured = true
@@ -1172,7 +1181,6 @@ func (c *ControllerClientMock) EnsureSnapshotReady(_ context.Context, namespace,
 }
 
 func (c *ControllerClientMock) EnsureControllerResize(_ context.Context, namespace, claimName string, timeout time.Duration) error {
-	c.ExpansionVerified = true
 	return nil
 }
 
