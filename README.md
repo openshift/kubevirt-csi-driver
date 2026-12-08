@@ -14,7 +14,7 @@ The term "tenant cluster" refers to the k8s cluster installed on kubevirt VMs, a
 
 ## Pre-requisite
 - Kubernetes cluster
-- Running version 1.24 or later
+- Infrastructure cluster running version 1.34 or later
 - Access to terminal with `kubectl` installed
 
 ## Deployment
@@ -41,6 +41,19 @@ kubectl_tenant apply --kubeconfig $TENANT_KUBECONFIG --kustomize ./deploy/tenant
 # Deploy the controller resources in the tenant cluster with the overlay in deploy/controller-tenant/overlay
 kubectl apply --kubeconfig $TENANT_KUBECONFIG --kustomize ./deploy/controller-tenant/overlay
 ```
+
+### Upgrading an existing installation
+Versions before this change granted the infra service account cluster-wide read access to PersistentVolumes through
+`kubevirt-csi-cluster-binding`. Applying the updated manifest does not delete resources that were removed from it.
+Roll out a controller image that contains this change and wait for that rollout to finish before removing the obsolete
+grant. If the controller deployment uses the same image tag, restart it so the new image is pulled and the new pod is
+running. Once the rollout is complete, remove the grant with:
+
+```bash
+kubectl delete clusterrolebinding kubevirt-csi-cluster-binding
+kubectl delete clusterrole kubevirt-csi-cluster
+```
+
 ### Split deployment
 A split deployment is where the controller is deployed in the namespace of the tenant cluster inside of the infra cluster. This means the controller lives in the same namespace as the tenant cluster Virtual Machines. The daemonset is still deployed in the tenant cluster. This allows to not give the tenat cluster access to the infra cluster in order to manage DataVolumes in the infra cluster.
 

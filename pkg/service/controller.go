@@ -880,18 +880,13 @@ func (c *ControllerService) ControllerExpandVolume(ctx context.Context, req *csi
 	newSize := capRange.GetRequiredBytes()
 	isBlock := req.GetVolumeCapability().GetBlock() != nil
 
-	err := c.virtClient.ExpandPersistentVolumeClaim(ctx, c.infraClusterNamespace, volumeID, newSize)
+	err := client.ExpandAndEnsureControllerResize(ctx, c.virtClient, c.infraClusterNamespace, volumeID, newSize, time.Minute*2)
 	if err != nil {
-		if !errors.IsNotFound(err) {
-			return nil, status.Errorf(codes.Internal, "Failed to expand PVC %s: %v", volumeID, err)
+		if errors.IsNotFound(err) {
+			return nil, status.Errorf(codes.NotFound, "volume %s not found", volumeID)
 		}
-		return nil, status.Errorf(codes.NotFound, "volume %s not found", volumeID)
-	}
-
-	err = c.virtClient.EnsureControllerResize(ctx, c.infraClusterNamespace, volumeID, time.Minute*2)
-	if err != nil {
 		klog.Errorf("controller resize for volume %s failed to be completed in time (2m) %v", volumeID, err)
-		return nil, err
+		return nil, status.Errorf(codes.Internal, "Failed to expand PVC %s: %v", volumeID, err)
 	}
 
 	klog.V(3).Infof("Successfully resized backing volume %s", volumeID)
