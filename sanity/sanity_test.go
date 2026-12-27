@@ -70,6 +70,7 @@ func createVirtClient(hotpluggedMap map[string]device) kubevirt.Client {
 		vmiMap:        make(map[string]*kubevirtv1.VirtualMachineInstance),
 		hotpluggedMap: hotpluggedMap,
 		snapshotMap:   make(map[string]*snapshotv1.VolumeSnapshot),
+		pvcMap:        make(map[string]*corev1.PersistentVolumeClaim),
 	}
 	key := getKey(infraClusterNamespace, nodeID)
 	client.vmiMap[key] = &kubevirtv1.VirtualMachineInstance{
@@ -118,6 +119,7 @@ type fakeKubeVirtClient struct {
 	vmMap         map[string]*kubevirtv1.VirtualMachine
 	hotpluggedMap map[string]device
 	snapshotMap   map[string]*snapshotv1.VolumeSnapshot
+	pvcMap        map[string]*corev1.PersistentVolumeClaim
 }
 
 func (k *fakeKubeVirtClient) Ping(ctx context.Context) error {
@@ -161,12 +163,34 @@ func (k *fakeKubeVirtClient) GetDataVolume(_ context.Context, namespace string, 
 }
 
 func (k *fakeKubeVirtClient) GetPersistentVolumeClaim(_ context.Context, namespace string, claimName string) (*corev1.PersistentVolumeClaim, error) {
-	// Figure out correct impl. for sanity
-	return nil, nil
+	key := getKey(namespace, claimName)
+	if k.pvcMap[key] == nil {
+		k.pvcMap[key] = &corev1.PersistentVolumeClaim{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      claimName,
+				Namespace: namespace,
+			},
+			Status: corev1.PersistentVolumeClaimStatus{
+				Capacity: corev1.ResourceList{
+					corev1.ResourceStorage: resource.MustParse("1Gi"),
+				},
+			},
+		}
+	}
+	return k.pvcMap[key], nil
 }
 
-func (k *fakeKubeVirtClient) ExpandPersistentVolumeClaim(_ context.Context, namespace string, claimName string, size int64) error {
-	// Figure out correct impl. for sanity
+func (k *fakeKubeVirtClient) ExpandPersistentVolumeClaim(ctx context.Context, namespace string, claimName string, size int64) error {
+	key := getKey(namespace, claimName)
+	if k.pvcMap[key] == nil {
+		_, err := k.GetPersistentVolumeClaim(ctx, namespace, claimName)
+		if err != nil {
+			return err
+		}
+	}
+	k.pvcMap[key].Status.Capacity = corev1.ResourceList{
+		corev1.ResourceStorage: *resource.NewQuantity(size, resource.BinarySI),
+	}
 	return nil
 }
 
